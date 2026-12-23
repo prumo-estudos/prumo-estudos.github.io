@@ -866,5 +866,5 @@ document.addEventListener('visibilitychange', wake); addEventListener('online', 
 addEventListener('storage', e => { if (U && e.key === 'prumo:data:' + U && e.newValue) { try { merge2(JSON.parse(e.newValue)); } catch { } } });
 function merge2(d) { let ch = false; for (const c of COLS) for (const id in d[c] || {}) if ((d[c][id].u || 0) > (S[c][id]?.u || 0)) { S[c][id] = d[c][id]; ch = true; } if (ch) draw(); }
 setTheme(); const last = ls.get('user'); last ? start(last) : login();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => { });
 </script></body></html>
