@@ -1,4 +1,4 @@
-// Envia as notificações do Prumo (GitHub Actions, a cada 5 minutos).
+// Envia as notificações do Prumo pelo GitHub Actions, a cada 5 minutos.
 // Precisa do segredo FIREBASE_SA: chave da conta de serviço do projeto prumo-estudos-d3703.
 // Este repositório é público e os registros também: nunca escrever nomes de usuário ou de tarefas no console.
 import { GoogleAuth } from 'google-auth-library';
