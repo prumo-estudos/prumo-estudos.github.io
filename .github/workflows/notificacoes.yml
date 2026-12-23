@@ -1,0 +1,57 @@
+name: Notificações do Prumo
+# Mesmo método da Agenda: ciclos de ~5h45, conferindo a cada 5 minutos; ao terminar, inicia o próximo.
+# Sem o segredo FIREBASE_SA, não faz nada.
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/**', '.github/workflows/notificacoes.yml']
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: notificacoes
+  cancel-in-progress: false
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    env:
+      TEM_CHAVE: ${{ secrets.FIREBASE_SA != '' }}
+    steps:
+      - if: env.TEM_CHAVE != 'true'
+        run: echo "Falta o segredo FIREBASE_SA. Nenhum aviso será enviado."
+      - if: env.TEM_CHAVE == 'true'
+        uses: actions/checkout@v4
+      - if: env.TEM_CHAVE == 'true'
+        uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - if: env.TEM_CHAVE == 'true'
+        run: npm install --no-save --no-audit --no-fund google-auth-library@9 web-push@3
+      - name: Enviar (a cada 5 minutos)
+        id: ciclo
+        if: env.TEM_CHAVE == 'true'
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+        run: |
+          end=$(( $(date +%s) + 5*3600 + 45*60 ))
+          while [ "$(date +%s)" -lt "$end" ]; do
+            git pull -q --ff-only origin main || true
+            code=0; node scripts/notify.mjs || code=$?
+            if [ "$code" -eq 3 ]; then echo "parar=1" >> "$GITHUB_OUTPUT"; break; fi
+            sleep 300
+          done
+      - name: Manter o agendamento ativo
+        if: env.TEM_CHAVE == 'true'
+        run: |
+          if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 3888000 ]; then
+            git config user.name "prumo-bot"; git config user.email "prumo-bot@users.noreply.github.com"
+            git commit --allow-empty -m "Manter notificações ativas" && git push
+          fi
+      - name: Iniciar o próximo ciclo
+        if: env.TEM_CHAVE == 'true' && steps.ciclo.outcome == 'success' && steps.ciclo.outputs.parar != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run notificacoes.yml --ref main --repo "$GITHUB_REPOSITORY"
