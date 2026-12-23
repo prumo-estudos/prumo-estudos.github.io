@@ -1,6 +1,6 @@
-const V='prumo-5',IMG='prumo-img',DB='https://prumo-estudos-d3703-default-rtdb.firebaseio.com';
+const V='prumo-6',IMG='prumo-img',DB='https://prumo-estudos-d3703-default-rtdb.firebaseio.com';
 const F=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','icon-180.png'];
-self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(F.map(u=>new Request(u,{cache:'reload'})))));self.skipWaiting()});
+self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>Promise.allSettled(F.map(u=>c.add(new Request(u,{cache:'reload'}))))));self.skipWaiting()});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('prumo-')&&x!==V&&x!==IMG).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
   const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==location.origin||u.pathname.endsWith('version.json'))return;

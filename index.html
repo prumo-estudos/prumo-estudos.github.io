@@ -329,6 +329,7 @@ dialog::backdrop{background:rgb(14 22 22/.42)}
 .how b{font-weight:600}
 .nr{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--line);padding-bottom:12px}
 .nr input,.nr select{width:118px;flex:none}.nr .btn{flex:none}
+.nerr{border-left:3px solid var(--alert);padding:2px 0 2px 12px;font-size:14px}
 .g4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}.g4 input{padding:8px 6px;min-width:0}
 
 @media(min-width:861px) and (prefers-reduced-motion:no-preference){dialog[open]{animation:o .16s ease-out}@keyframes o{from{opacity:0;transform:scale(.985)}}}
@@ -379,7 +380,7 @@ input[type=text],input[type=date],input[type=time],input[type=number],select,tex
 'use strict';
 /* Endereço do Realtime Database (Firebase). Vazio = salva só no aparelho. */
 const DB_URL = 'https://prumo-estudos-d3703-default-rtdb.firebaseio.com';
-const APP_V = 5, VAPID = 'BGZQi_u_PXaTodCosKUBtEhDekGX7OsLWWQXkayAwGmAJ285p7gXfVwuY-TS9nXa0NzwR84GWat2DeiOWLsqpqM';
+const APP_V = 6, VAPID = 'BGZQi_u_PXaTodCosKUBtEhDekGX7OsLWWQXkayAwGmAJ285p7gXfVwuY-TS9nXa0NzwR84GWat2DeiOWLsqpqM';
 
 /* ---------- utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -675,16 +676,32 @@ const NDEF = { morning: '07:30', evening: '20:00', ahead: '09:00', rem: ['11:00'
 const ncfg = () => { const c = get('cfg', 'notif') || {}; return { ...NDEF, ...c, rem: c.rem ? [0, 1, 2, 3].map(i => c.rem[i] || '') : NDEF.rem, muted: arr(c.muted) }; };
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1, solo = () => matchMedia('(display-mode:standalone)').matches || navigator.standalone;
 const vapid = () => VAPID || get('pub', 'vapid')?.k;
-function nState() { if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return isIOS && !solo() ? 'ios' : 'no'; if (Notification.permission === 'denied') return 'denied'; return Notification.permission === 'granted' && get('push', ls.get('push:' + U)) ? 'on' : 'off'; }
-const NTXT = { on: 'Ativas neste aparelho.', off: 'Desativadas neste aparelho.', denied: 'Bloqueadas nas configurações do aparelho. Libere por lá para ativar.', ios: 'No iPhone, primeiro adicione o Prumo à Tela de Início e abra por lá. Depois ative aqui.', no: 'Este navegador não aceita notificações.' };
+function nState() { if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return isIOS && !solo() ? 'ios' : inApp ? 'app' : 'no'; if (Notification.permission === 'denied') return 'denied'; return Notification.permission === 'granted' && get('push', ls.get('push:' + U)) ? 'on' : 'off'; }
+const NTXT = { on: 'Ativas neste aparelho.', off: 'Desativadas neste aparelho.', denied: 'Bloqueadas neste aparelho.', app: 'O link foi aberto dentro de outro aplicativo. Toque nos três pontos e em Abrir no Chrome, depois ative por lá.', ios: 'No iPhone, primeiro adicione o Prumo à Tela de Início e abra por lá. Depois ative aqui.', no: 'Este navegador não aceita notificações.' };
 const b64 = s => Uint8Array.from(atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const hash = s => { let a = 5381, b = 52711; for (let i = 0; i < s.length; i++) { a = a * 33 ^ s.charCodeAt(i); b = b * 31 ^ s.charCodeAt(i); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
+let nErr = '', nBusy = false;
+const inApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/i.test(navigator.userAgent), isAnd = /Android/i.test(navigator.userAgent);
+const HOWTO = isAnd ? 'No Chrome, abra o Prumo, toque no ícone à esquerda do endereço, depois em Permissões, Notificações, Permitir. Se o app estiver instalado: segure o ícone do Prumo, toque em Informações do app, Notificações, e ative.' : isIOS ? 'Abra os Ajustes do iPhone, toque em Notificações, Prumo, e em Permitir Notificações.' : 'Clique no ícone à esquerda do endereço e permita as notificações.';
+const wait = (p, ms, m) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(Error(m), { name: 'Tempo' })), ms))]);
+const reDlg = () => { if ($('#dlg').open && $('#ndlg')) { const y = $('#dlg').scrollTop; A.notif(); $('#dlg').scrollTop = y; } };
 async function pushOn(quiet) {
-  if (!DB_URL || !vapid()) { if (!quiet) toast('As notificações ainda estão sendo preparadas. Tente de novo em alguns minutos.'); return; }
-  if (!quiet && await Notification.requestPermission() !== 'granted') { toast('Permissão negada. Libere nas configurações do aparelho.'); return; }
-  try { const reg = await navigator.serviceWorker.ready; let s = await reg.pushManager.getSubscription(); const k = b64(vapid()); if (s && s.options?.applicationServerKey && hash([...new Uint8Array(s.options.applicationServerKey)].join()) !== hash([...k].join())) { await s.unsubscribe(); s = null; } s ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k }); const id = hash(s.endpoint), j = JSON.stringify(s); if (get('push', id)?.sub !== j) commit([['push', id, { sub: j }]]); ls.set('push:' + U, id); if (!quiet) { toast('Notificações ativadas neste aparelho'); if ($('#dlg').open) A.notif(); } } catch { if (!quiet) toast('Não deu para ativar agora. Confira a internet e tente de novo.'); }
+  if (nBusy) return; const fail = m => { nBusy = false; if (!quiet) { nErr = m; reDlg(); } };
+  if (!DB_URL || !vapid()) return fail('As notificações ainda estão sendo preparadas. Tente de novo em alguns minutos.');
+  let step = 'pedir a permissão'; nBusy = true; nErr = '';
+  try {
+    if (!quiet) { reDlg(); const p = await Notification.requestPermission(); if (p === 'denied') return fail('O aparelho está bloqueando os avisos do Prumo. ' + HOWTO); if (p !== 'granted') return fail('A permissão não foi dada. Toque em Ativar de novo e escolha Permitir. Se a pergunta não aparecer: ' + HOWTO); }
+    step = 'preparar o app'; let reg = await navigator.serviceWorker.getRegistration(); reg ||= await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); reg = await wait(navigator.serviceWorker.ready, 15000, 'o app não terminou de carregar');
+    step = 'registrar o aparelho'; const k = b64(vapid()); let s = await reg.pushManager.getSubscription();
+    if (s && s.options?.applicationServerKey && hash([...new Uint8Array(s.options.applicationServerKey)].join()) !== hash([...k].join())) { await s.unsubscribe(); s = null; }
+    if (!s) { const sb = () => wait(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k }), 25000, 'o serviço de avisos não respondeu'); try { s = await sb(); } catch (e) { if (e.name === 'NotAllowedError') throw e; await new Promise(x => setTimeout(x, 1500)); s = await sb(); } }
+    step = 'salvar'; const id = hash(s.endpoint), j = JSON.stringify(s); ls.set('push:' + U, id); if (get('push', id)?.sub !== j) commit([['push', id, { sub: j }]]); nBusy = false;
+    if (!quiet) { reDlg(); toast('Notificações ativadas neste aparelho'); }
+  } catch (e) {
+    fail(e.name === 'NotAllowedError' ? 'O aparelho está bloqueando os avisos do Prumo. ' + HOWTO : e.name === 'AbortError' || /push service/i.test(e.message) ? 'O navegador não conseguiu falar com o serviço de avisos do Google. Use o Chrome, confira a internet, desligue VPN ou bloqueador de anúncios e tente de novo.' : `Parou ao ${step}: ${e.message || e.name}. Feche e abra o Prumo e tente de novo.`);
+  }
 }
-async function pushOff(q) { const id = ls.get('push:' + U); try { const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); await s?.unsubscribe(); } catch { } if (id) commit([['push', id, { del: 1 }]]); ls.set('push:' + U, null); if (!q) { toast('Notificações desativadas neste aparelho'); A.notif(); } }
+async function pushOff(q) { const id = ls.get('push:' + U); try { const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); await s?.unsubscribe(); } catch { } if (id) commit([['push', id, { del: 1 }]]); ls.set('push:' + U, null); nErr = ''; if (!q) { toast('Notificações desativadas neste aparelho'); A.notif(); } }
 /* resumo enxuto das próximas 3 semanas, que o servidor lê para enviar os avisos */
 function digest() {
   if (!Object.values(S.push).some(p => !p.del)) return; const n = today(), a = add(n, -14), b = add(n, 21);
@@ -988,7 +1005,7 @@ const A = {
   pdf(e) { const k = e.dataset.k; dlg('Imprimir em PDF', `<div class="f3">${[['d', 'Dia', 'Lista com horários e espaço para anotar'], ['w', 'Semana', 'Sete dias lado a lado'], ['m', 'Mês', 'Calendário do mês inteiro']].map(([v, a, b]) => `<label class="rev"><input type="radio" name="k" value="${v}" ${v === k ? 'checked' : ''}><span>${a}<span class="lb">${b}</span></span></label>`).join('')}</div><label class="f">Data<input type="date" name="d" required value="${e.dataset.d}"></label><label class="rev" style="border:0;padding:0"><input type="checkbox" name="a" checked><span>Incluir aulas no dia e na semana</span></label><label class="rev" style="border:0;padding:0"><input type="checkbox" name="f" checked><span>Incluir tarefas já concluídas</span></label><div class="foot"><button class="btn pri">Criar PDF</button></div>`, 'pdf'); },
   notif() {
     const c = ncfg(), st = nState(), tm = (k, v) => `<input type="time" data-ch="ntime" data-n="${k}" value="${esc(v)}" aria-label="Horário">`;
-    dlg('Notificações', `<div class="nr"><span>Neste aparelho<span class="lb">${NTXT[st]}</span></span>${st === 'on' ? '<button type="button" class="btn" data-act="pushoff">Desativar</button>' : st === 'off' ? '<button type="button" class="btn pri" data-act="pushon">Ativar</button>' : ''}</div>
+    dlg('Notificações', `<div class="nr" id="ndlg"><span>Neste aparelho<span class="lb">${nBusy ? 'Ativando. Se aparecer uma pergunta, toque em Permitir.' : NTXT[st]}</span></span>${st === 'on' ? '<button type="button" class="btn" data-act="pushoff">Desativar</button>' : st === 'off' ? '<button type="button" class="btn pri" data-act="pushon"' + (nBusy ? ' disabled' : '') + '>Ativar</button>' : st === 'denied' ? '<button type="button" class="btn" data-act="notif">Já liberei</button>' : ''}</div>${nErr && st !== 'on' ? `<p class="nerr">${esc(nErr)}</p>` : st === 'denied' ? `<p class="nerr">${esc(HOWTO)}</p>` : ''}
 <div class="nr"><span>Resumo do dia<span class="lb">O que está marcado para hoje</span></span>${tm('morning', c.morning)}</div>
 <div class="nr"><span>Véspera<span class="lb">O que está marcado para amanhã</span></span>${tm('evening', c.evening)}</div>
 <div class="nr"><span>Provas e entregas chegando<span class="lb">3 dias e 1 dia antes</span></span>${tm('ahead', c.ahead)}</div>
